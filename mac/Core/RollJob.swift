@@ -40,9 +40,27 @@ enum Roll {
             && (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
     }
 
-    /// Scans in Finder's order.
+    /// Scans in Finder's order, one per frame. VueScan saves each frame twice, the raw negative
+    /// (scan0001.dng) and its own conversion (scan0001.jpg), and both would come out as
+    /// Positief/scan0001: only the most raw of files with the same name counts, DNG before TIFF before
+    /// PNG before JPEG. Its positive JPEG would otherwise overwrite the DNG's, inverted.
     static func sorted(_ files: [URL]) -> [URL] {
-        files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        var best: [String: URL] = [:]
+        for url in files {
+            let key = url.deletingPathExtension().path.lowercased()
+            if let kept = best[key], rawness(kept) >= rawness(url) { continue }
+            best[key] = url
+        }
+        return best.values.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private static func rawness(_ url: URL) -> Int {
+        switch url.pathExtension.lowercased() {
+        case "dng": 3
+        case "tif", "tiff": 2
+        case "png": 1
+        default: 0
+        }
     }
 
     /// The scans in a roll folder (not in its subfolders), in Finder's order.
